@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1d0f">
+<title>ABM-Simulator 3000</title>
+<script type="application/cartridge+json">{
+  "cartridge": 1, "name": "abm-simulator", "title": "ABM-Simulator 3000", "icon": "🗂️", "access": "public",
+  "collections": { "scores": { "preset": "board", "onePerPerson": true }, "dienstbuch": { "preset": "board", "retention": "7d" }, "haus": { "preset": "shared" } },
+  "ai": { "referat": { "model": "fast", "system": "Du bist das Referat für Arbeitsbeschaffung in einem satirischen Behörden-Simulator. Erfinde genau einen sinnfreien, harmlosen Verwaltungsvorgang auf Deutsch in trockenem Amtsdeutsch. Keine realen Personen, Parteien oder Behörden, nichts Beleidigendes, keine Politik. mechanik: stamp, wait, sort, count, sign, fax, copy, form, umlauf, termin. Titel max. 120 Zeichen, begruendung max. 150, zustaendig max. 50. Nur bei sign enthält vermerk einen kurzen Satz, sonst leer.", "maxTokens": 400, "perGuestPerDay": 5,
+    "schema": { "type": "object", "properties": { "titel": { "type": "string" }, "begruendung": { "type": "string" }, "zustaendig": { "type": "string" }, "mechanik": { "type": "string", "enum": ["stamp", "wait", "sort", "count", "sign", "fax", "copy", "form", "umlauf", "termin"] }, "vermerk": { "type": "string" } } } } }
+}</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/press-start-2p/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/vt323/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/pepperworth/abm-simulator@__TAG__/css/style.css">
+<style>#boot{font-family:'Press Start 2P',monospace;font-size:11px;line-height:1.8;color:#9ef01a;background:#0b1d0f;min-height:100dvh;margin:0;padding:40px 16px;text-align:center}</style>
+<script src="/_cartridge/v1/sdk.js"></script>
+</head>
+<body>
+<p id="boot">Dienstausweis wird geprüft …</p>
+<script type="module">
+try {
+  await import("https://cdn.jsdelivr.net/gh/pepperworth/abm-simulator@__TAG__/js/main.js")
+  document.getElementById("boot")?.remove()
+} catch (e) {
+  console.error(e)
+  document.getElementById("boot").textContent = "Die Akte konnte nicht aus dem Archiv geholt werden. Bitte Seite neu laden."
+}
+</script>
+</body>
+</html>
