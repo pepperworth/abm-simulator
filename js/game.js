@@ -1,3 +1,4 @@
+import { createSpitze, SP_MECHS, SP_META } from "./spitze.js"
 const H = cartridge.html, $ = s => document.querySelector(s)
 const rnd = a => a[Math.floor(Math.random() * a.length)], ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1))
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
@@ -81,12 +82,14 @@ const MECH = {
   briefing: { label: "[MINISTERIN]", follow: "", doing: "brieft die Ministerin im Fahrstuhl" }, presse: { label: "[PRESSE]", follow: "", doing: "gibt eine Pressekonferenz" },
   auftritt: { label: "[GRUSSWORT]", follow: "", doing: "hält ein Grußwort" }, anfrage: { label: "[PARLAMENT]", follow: "", doing: "beantwortet eine Kleine Anfrage" },
 }
+Object.assign(MECH, SP_META)
 const MECHS = ["stamp", "stamp", "wait", "sort", "count", "sign", "fax", "copy", "form", "umlauf", "termin", "kaffee", "post", "faxsort", "praezision", "schredder", "telefon", "reise", "memory", "runde"]
 const MECHS_HO = ["stamp", "sign", "form", "termin", "umlauf", "memory", "reise", "telefon", "wait", "praezision", "kaffee", "video", "video", "vpn", "runde"]
 const MECHS_ST = ["briefing", "presse", "auftritt", "anfrage", "briefing", "presse"]
 const HO_BLOCK = ["fax", "copy", "faxsort", "schredder", "post", "curry"]
 const UMECHS = [...new Set([...MECHS, "video", "vpn"])]
 const MINI = ["kaffee", "post", "faxsort", "feuer", "curry", "praezision", "schredder", "telefon", "reise", "memory", "video", "vpn", "runde", "briefing", "presse", "auftritt", "anfrage"]
+for (const m of SP_MECHS) if (!MINI.includes(m)) MINI.push(m)
 const NMAX = { stamp: 12, sort: 10, count: 19, copy: 15, umlauf: 8, post: 9, faxsort: 10, schredder: 15 }
 
 /* ---------- Spitze des Hauses ---------- */
@@ -179,6 +182,8 @@ const SHOP = [
   { id: "eckbuero", i: "🏢", n: "Eckbüro mit Ficus", p: 2500, d: "+5 % VP auf alles.", lead: 1 },
   { id: "redenschreiber", i: "📜", n: "Redenschreiber/in", p: 3000, d: "Grußwort und Presse: eine falsche Antwort wird ausgeblendet.", st: 1 },
   { id: "dienstwagen", i: "🚘", n: "Dienstwagen mit Fahrer", p: 4000, d: "Medienecho sinkt halb so schnell.", st: 1 },
+  { id: "pressesprecher", i: "📣", n: "Pressesprecher/in", p: 5000, d: "Presse sinkt langsamer, Floskeln schaden nie.", st: 1 }, { id: "fraktionsdraht", i: "🧵", n: "Draht in die Fraktion", p: 6000, d: "Abstimmungen im Bundestag: +10 Punkte.", st: 1 },
+  { id: "spindoctor", i: "🌀", n: "Spin-Doctor", p: 7000, d: "Affären: jede Runde −8 Hitze.", st: 1 },
 ]
 let inv = {}
 const has = id => inv[id]?.s === "d"
@@ -190,17 +195,18 @@ let role = "sb", komm = false, staff = [], info = 60, mappe = [], anfrage = null
 let ho = null, hoAct = 100, hoCd = 0, hoPending = 0, hoPenaltyAt = 0, azubi = null, probe = 0, presse = 60, presseEv = false
 const hoActive = () => !!ho && Date.now() < ho.until
 const isLead = () => role === "rl" || role === "al"
-const isSt = () => role === "st"
-const roleName = () => ({ rl: "Referatsleitung", al: "Abteilungsleitung", st: "Staatssekretär/in" })[role] || "Sachbearbeitung"
+const isSt = () => role === "st" || role === "min"
+const isMin = () => role === "min"
+const roleName = () => ({ rl: "Referatsleitung", al: "Abteilungsleitung", st: "Staatssekretär/in", min: "Bundesminister/in" })[role] || "Sachbearbeitung"
 const mult = () => (.8 + ansehen / 250) * (1 + .1 * sterne) * (has("eckbuero") ? 1.05 : 1)
 const effVP = t => Math.max(1, Math.round(t.vp * (L.mod[t.mech] || 1) * (L.mod.all || 1) * mult()))
 const showTitle = t => L.buzz && !t.azubi ? `Sprint-Item: ${t.title}` : t.title
 const showPrio = p => L.buzz ? (BUZZPRIO[p] || p) : p
 const az = () => `${rnd(["I", "II", "III", "Z"])} ${ri(1, 9)} – ${ri(1000, 9999)}/2026`
-const rangLabel = () => azubi ? `Anwärter/in (${LAUFBAHN[azubi.lb].kurz})` : `${RAENGE[rankFor(vp)][1]}${sterne ? " " + "★".repeat(Math.min(sterne, 5)) : ""}${({ rl: " · RL", al: " · AL", st: " · StS" })[role] || ""}${isLead() && komm ? " (komm.)" : ""}${probe ? " (Probe)" : ""}${has("eckbuero") ? " 🏢" : ""}${hoActive() ? " 🏠" : ""}`
+const rangLabel = () => azubi ? `Anwärter/in (${LAUFBAHN[azubi.lb].kurz})` : `${RAENGE[rankFor(vp)][1]}${sterne ? " " + "★".repeat(Math.min(sterne, 5)) : ""}${({ rl: " · RL", al: " · AL", st: " · StS", min: " · Min" })[role] || ""}${isLead() && komm ? " (komm.)" : ""}${probe ? " (Probe)" : ""}${has("eckbuero") ? " 🏢" : ""}${hoActive() ? " 🏠" : ""}`
 
 function makeTask(mech, extra = {}) {
-  mech ||= rnd(isSt() ? MECHS_ST : hoActive() ? MECHS_HO : MECHS)
+  mech ||= isSt() ? SP.pick() : rnd(hoActive() ? MECHS_HO : MECHS)
   const obj = rnd(OBJ), ref = rnd(REF), T = (...a) => rnd(a)
   const t = { id: ++seq, az: az(), mech, grund: rnd(GRUND), ref, prio: L.eilt ? "EILT SEHR" : rnd(PRIOS) }
   const S = { stamp: () => { t.n = ri(3, 9); t.title = `${obj} ${t.n}-fach abstempeln`; t.vp = 6 + t.n * 3 }, wait: () => { t.sec = ri(8, 16); t.title = `Rückmeldung von ${ref} zu ${obj} abwarten`; t.vp = 10 + t.sec }, sort: () => { t.n = ri(5, 8); t.title = `Akten zu ${obj} ablegen`; t.vp = 8 + t.n * 4 }, count: () => { t.n = ri(7, 19); t.title = "Inventur: Büroklammern zählen"; t.vp = 15 + t.n }, sign: () => { t.phrase = rnd(PHRASES); t.title = `Kenntnisnahme von ${obj} bestätigen` }, fax: () => { t.num = "0" + ri(200, 999) + ri(10000, 99999); t.title = `${obj} per Fax an ${ref} übermitteln`; t.vp = 28 }, copy: () => { t.n = ri(5, 10); t.title = `${obj} ${t.n}× kopieren`; t.vp = 10 + t.n * 3 }, form: () => { t.title = T("Formblatt Z-17 („Erklärung zur Erklärung“) ausfüllen", "Antrag auf Befreiung von der Antragspflicht ausfüllen"); t.vp = 32 }, umlauf: () => { t.n = ri(4, 6); t.title = `Umlaufmappe zu ${obj} in Umlauf geben`; t.vp = 10 + t.n * 5 }, termin: () => { t.title = "Termin für die Besprechung zur Terminfindung finden"; t.vp = 26 }, kaffee: () => { t.k = ri(3, 8); t.title = `Kaffee für die Dienstbesprechung kochen (${t.k} Tassen)`; t.vp = 30 }, post: () => { t.n = ri(5, 7); t.title = "Hauspost im 1. OG verteilen (gemächlich)"; t.vp = 40 }, faxsort: () => { t.n = ri(6, 8); t.title = "Faxe in die richtigen Schubladen sortieren"; t.vp = 8 + t.n * 5 }, praezision: () => { t.title = "Amtssiegel auf Ernennungsurkunden setzen"; t.vp = 34 }, schredder: () => { t.n = 10; t.title = "Altakten vernichten (Reißwolf 2000)"; t.vp = 36 }, telefon: () => { t.title = "Telefonzentrale besetzen"; t.vp = 38 }, reise: () => { t.title = "Reisekostenabrechnung prüfen"; t.vp = 36 }, memory: () => { t.title = "Durchschläge den Originalen zuordnen"; t.vp = 34 }, video: () => { t.title = "Videokonferenz „Kurzer Austausch“ (90 Minuten)"; t.vp = 38 }, vpn: () => { t.title = "VPN-Verbindung zum Behördennetz herstellen"; t.vp = 32 }, runde: () => { t.title = "„Kurzes Gespräch“ mit der Kaffeeecken-Runde"; t.ref = "Kaffeeecke 3. OG"; t.vp = 36 }, feuer: () => { t.title = "FEUERALARM – Gebäude verlassen"; t.prio = "ALARM"; t.vp = 35 }, curry: () => { t.title = "Am Currywurst-Freitag anstehen"; t.ref = "Kantine (EG)"; t.vp = 30 },
@@ -209,6 +215,7 @@ function makeTask(mech, extra = {}) {
   if (isLead() && !extra.azubi && !MINI.includes(mech)) { t.frist = Date.now() + ri(150, 300) * 1000; if (!extra.prio && Math.random() < .2) { t.prio = "Leitungsauftrag"; t.title = `Leitungsvorlage: Stellungnahme zu ${obj}`; t.vp *= 2 } }
   if (hoActive() && HO_BLOCK.includes(mech) && !extra.prio) t.prio = "Bürotag"
   Object.assign(t, extra)
+  if (SP_MECHS.includes(mech) && mech !== "auftritt") SP.decorate(t)
   if (mech === "sign") t.vp = 12 + Math.round(t.phrase.length / 3)
   return t
 }
@@ -222,6 +229,15 @@ const logBuch = (text, v) => buch.add({ text, vp: v }).catch(() => {})
 
 /* ---------- Modal ---------- */
 const modal = $("#modal"), modalQ = []
+const SP = createSpitze({
+  H, rnd, ri, shuffle, clamp, mmss, FAKTEN, toast, infoModal, queueModal, nextModal, get modal() { return modal }, blip, bad, fanfare, logBuch, has,
+  save: () => save(), adjust: d => adjustAnsehen(d), addVP: n => { const b = rankFor(vp); vp = Math.max(0, vp + n); renderStatus(); if (rankFor(vp) > b) promote(rankFor(vp)) },
+  role: () => role, stats: () => stats, activeId: () => activeId, curTask: () => curTask, modalOpen: () => modalOpen, ws: () => $("#ws"),
+  makeTask: (m, x) => makeTask(m, x), addTask: t => { inbox.unshift(t) }, inboxHas: f => inbox.some(f), inboxCount: f => inbox.filter(f).length, inboxEach: f => inbox.forEach(f),
+  inboxRemove: f => { inbox = inbox.filter(x => !f(x)) }, renderInbox: () => renderInbox(), renderStatus: () => renderStatus(), complete: t => complete(t), choiceGame: (...a) => choiceGame(...a),
+  becomeRole: k => becomeRole(k), ruhestand: (e, w) => ruhestand(e, w), checkOrden: () => checkOrden(),
+})
+if (location.hostname === "localhost") window.__abm = { SP, st: () => ({ role, vp, inbox }) }
 let modalOpen = false, pendingBlock = null
 function queueModal(fn) { modalQ.push(fn); if (!modalOpen) nextModal() }
 function nextModal() { const fn = modalQ.shift(); if (!fn) { modalOpen = false; modal.classList.remove("open"); modal.innerHTML = ""; if (pendingBlock) { const b = pendingBlock; pendingBlock = null; showBlock(b) } return } modalOpen = true; modal.classList.add("open"); modal.onclick = e => { if (e.target.closest("[data-close]")) nextModal() }; fn() }
@@ -231,16 +247,16 @@ function showBlock(sec) { const bl = $("#block"), seg = $("#bseg"); seg.innerHTM
 /* ---------- Anzeige ---------- */
 function renderStatus() {
   const i = rankFor(vp), r = RAENGE[i], nx = RAENGE[i + 1]
-  $("#rk").textContent = azubi ? `Anwärter/in · ${LAUFBAHN[azubi.lb].n}` : `${r[1]} · ${r[2]}${sterne ? " " + "★".repeat(Math.min(sterne, 5)) : ""}`
+  $("#rk").textContent = azubi ? `Anwärter/in · ${LAUFBAHN[azubi.lb].n}` : isMin() ? `Bundesminister/in${sterne ? " " + "★".repeat(Math.min(sterne, 5)) : ""}` : `${r[1]} · ${r[2]}${sterne ? " " + "★".repeat(Math.min(sterne, 5)) : ""}`
   $("#nm").textContent = me?.name || "Anonym"
-  $("#role").textContent = azubi ? "Im Vorbereitungsdienst" : isSt() ? `Staatssekretär/in (politische/r Beamte/r) · Medienecho ${Math.round(presse)} %` : isLead() ? `Funktion: ${roleName()}${komm ? " (kommissarisch)" : ""}` : probe ? `Beamte/r auf Probe (noch ${Math.max(0, probe - done)} Vorgänge)` : ""
+  $("#role").textContent = azubi ? "Im Vorbereitungsdienst" : isSt() ? SP.statusLine() : isLead() ? `Funktion: ${roleName()}${komm ? " (kommissarisch)" : ""}` : probe ? `Beamte/r auf Probe (noch ${Math.max(0, probe - done)} Vorgänge)` : ""
   $("#beh").textContent = behoerde || ""; $("#vp").textContent = vp
   $("#nextinfo").textContent = azubi ? "Eingruppierung nach Prüfung" : nx ? `nächste Stufe ${nx[1]} bei ${nx[0]}` : isSt() ? "Spitze des Hauses" : "Endstufe erreicht"
   const on = azubi ? 0 : Math.floor((nx ? (vp - r[0]) / (nx[0] - r[0]) : 1) * 12)
   $("#bar").innerHTML = H`${Array.from({ length: 12 }, (_, k) => H`<i class="${k < on ? "on" : ""}"></i>`)}`
   $("#ruhe").hidden = azubi || i < RAENGE.length - 1
   $("#inttl").textContent = azubi ? "Ausbildungsaufgaben" : isSt() ? "Terminkalender" : isLead() ? "Auftragseingang" : "Posteingang"
-  $("#wsttl").textContent = azubi ? "Ausbildung" : isSt() ? "Büro der Staatssekretärin/des Staatssekretärs" : isLead() ? (role === "al" ? "Meine Abteilung" : "Mein Referat") : "Vorgangsbearbeitung"
+  $("#wsttl").textContent = azubi ? "Ausbildung" : isMin() ? "Ministerbüro" : isSt() ? "Büro der Staatssekretärin/des Staatssekretärs" : isLead() ? (role === "al" ? "Meine Abteilung" : "Mein Referat") : "Vorgangsbearbeitung"
   document.body.classList.toggle("st", isSt())
   updHoStat()
 }
@@ -253,7 +269,7 @@ function renderInbox() {
 function renderIdle() {
   if (azubi) return renderAzubi()
   if (isLead()) return renderMgmt()
-  if (isSt()) { $("#ws").innerHTML = H`<div class="stbox"><p class="px tiny">Leitungsetage · 7. OG</p><h3 class="px" style="font-size:12px">Ihr Terminkalender ist voll.</h3><p>Medienecho: <span class="abar"><i style="width:${Math.round(presse)}%"></i></span> ${Math.round(presse)} %</p><p>Als politische/r Beamte/r können Sie jederzeit in den einstweiligen Ruhestand versetzt werden, etwa wenn eine neue Hausleitung kommt und Ihr Ansehen unter 45 liegt. Halten Sie Ministerin, Presse und Parlament bei Laune.</p><p class="small">Fahrstuhl-Briefings, Pressekonferenzen, Grußworte und Kleine Anfragen finden Sie links im Terminkalender.</p></div>`; return }
+  if (isSt()) { SP.desk($("#ws")); return }
   $("#ws").innerHTML = H`<div class="idle"><img class="spr" src="${SPR.beamter}" width="96" alt=""><p class="px">Bitte Vorgang aus dem Posteingang wählen.</p><p>Erledigte Vorgänge: <b>${done}</b> · VP: <b>${vp}</b></p><p class="small muted">${rankFor(vp) >= 5 ? "Ab A11 kann Ihnen eine Referatsleitung übertragen werden. Ab B11 wartet die Spitze des Hauses." : "Ab A11 winkt Führungsverantwortung."}</p></div>`
 }
 function renderLeitung() {
@@ -327,6 +343,9 @@ const ORDEN = [
   ["🔁", "Ehrenrunde", "Einmal durchgefallen", s => (s.durchgefallen || 0) >= 1], ["⚖️", "Lebenszeitbeamte/r", "Probezeit bestanden", s => !!s.lebenszeit],
   ["🏆", "Spitze des Hauses", "Staatssekretär/in geworden", s => !!s.st], ["🛗", "Fahrstuhl-Profi", "5 Ministerinnen-Briefings", s => (s.briefing || 0) >= 5], ["🎤", "Pressesprecher/in der Herzen", "5 Pressetermine", s => (s.presse || 0) >= 5], ["✂️", "Grußwort-Virtuose", "3 Grußworte", s => (s.auftritt || 0) >= 3],
   ["📑", "Technisch korrekt", "5 Kleine Anfragen", s => (s.anfrage || 0) >= 5], ["🛋️", "Einstweilig ruhend", "In den einstweiligen Ruhestand versetzt", s => !!s.einstweilig],
+  ["📜", "Gesetzgeber/in", "Ein Gesetz verkündet", s => (s.gesetze || 0) >= 1], ["📚", "Stammgast im Bundesgesetzblatt", "3 Gesetze verkündet", s => (s.gesetze || 0) >= 3], ["🎩", "Minister/in", "Ein eigenes Ministerium", s => !!s.min], ["🚒", "Krisenfest", "3 Krisen gelöst", s => (s.krisen || 0) >= 3],
+  ["🧽", "Teflon", "Eine Affäre überstanden", s => (s.teflon || 0) >= 1], ["🚪", "Rücktritt mit Würde", "Zurückgetreten", s => (s.ruecktritt || 0) >= 1], ["🌙", "Nachtschicht", "3 Koalitionsausschüsse", s => (s.koalition || 0) >= 3], ["🗳️", "Volksnah", "3 Wahlkreistermine", s => (s.wahlkampf || 0) >= 3],
+  ["🧑‍⚖️", "Personalpolitik", "4 Leitungsposten besetzt", s => (s.personal || 0) >= 4], ["💶", "Haushaltsfuchs", "3 Haushaltsverhandlungen", s => (s.haushalt || 0) >= 3], ["🏛️", "Regierungsbefragung überlebt", "3 Befragungen", s => (s.befragung || 0) >= 3],
 ].map(([i, n, d, ok]) => ({ i, n, d, ok }))
 let ordenHave = new Set()
 const ordenNow = () => new Set(ORDEN.filter(o => o.ok(stats)).map(o => o.n))
@@ -353,6 +372,12 @@ const EVENTS = [
   { ho: 1, t: "Kartoffel-Filter", txt: "Im Call mit der Leitung sind Sie eine Kartoffel.", ch: [{ l: "Souverän weitermachen", r: "Die Kartoffel überzeugt.", an: 4 }, { l: "„Neues Corporate Design“", r: "Kartoffeln für alle.", vp: 5 }] },
   { st: 1, t: "Talkshow-Einladung", txt: "Eine Abendtalkshow lädt Sie ein. Thema: „Beamte – faul oder fleißig?“", ch: [{ l: "Zusagen und souverän auftreten", r: "Sie sprechen 4 Minuten über Wiedervorlagen. Die Quote sinkt, Ihr Medienecho steigt.", presse: 15, an: 3 }, { l: "Absagen (Termin)", r: "Ein leerer Stuhl mit Ihrem Namensschild steht im Studio.", presse: -10 }, { l: "Die Kaffeeecken-Runde schicken", r: "Die Sendung wird überzogen. Um zwei Stunden. Die Zuschauer sind gebannt.", presse: 8, vp: 20 }] },
   { st: 1, t: "Bürgerdialog", txt: "Beim Tag der offenen Tür fragt ein Kind: „Was machen Sie eigentlich?“", ch: [{ l: "„Ich sorge dafür, dass alles seinen Gang geht.“", r: "Das Kind ist zufrieden. Die Presse auch.", presse: 8 }, { l: "„Ich gehe von Termin zu Termin.“", r: "Ehrlich. Das Kind empfiehlt Ihnen Urlaub.", presse: -3, an: 2 }, { l: "Ein Formular überreichen", r: "Das Kind füllt es fehlerfrei aus. Einstellung im Jahr 2042 vorgemerkt.", vp: 15 }] },
+  { st: 1, t: "Hintergrundkreis", txt: "Ein Journalist lädt zum Hintergrundkreis „unter drei“. Es gibt Wein und Gerüchte.", ch: [{ l: "Hingehen und plaudern", r: "Am nächsten Tag steht alles „unter eins“ in der Zeitung.", sp: { presse: 6, chef: -4 } }, { l: "Absagen", r: "Man redet trotzdem über Sie. Nur ohne Sie.", sp: { presse: -3 } }, { l: "Die Pressestelle schicken", r: "Die Pressestelle trinkt nur Wasser. Vorbildlich.", sp: { presse: 2, haus: -1 } }] },
+  { st: 1, t: "Eine Idee von oben", txt: "Die Leitung möchte, dass das Haus „mehr wie ein Start-up“ wird.", ch: [{ l: "Kickertisch bestellen", r: "Der Kickertisch steht im Flur. Er ist ausgebucht. Für Besprechungen.", sp: { haus: 5, geld: -4 } }, { l: "Behutsam ausreden", r: "Die Idee wird in eine Arbeitsgruppe überführt. Dort lebt sie glücklich.", sp: { chef: -4, haus: 3 } }, { l: "Begeistert zustimmen", r: "Ab Montag heißen alle Referate „Squads“. Das Haus ist verwirrt.", sp: { chef: 6, haus: -6 } }] },
+  { st: 1, t: "Personalrat", txt: "Der Personalrat beschwert sich über die Termindichte der Leitung.", ch: [{ l: "Gespräch anbieten", r: "Ein konstruktives Gespräch. Mit Keksen.", sp: { haus: 6, chef: -1 } }, { l: "Auf später vertagen", r: "Der Personalrat notiert: „später“. Mit Datum.", sp: { haus: -5 } }, { l: "Kuchen schicken", r: "Der Kuchen wird gegessen. Die Beschwerde bleibt.", sp: { haus: 3, geld: -1 } }] },
+  { st: 1, t: "Haushaltssperre", txt: "Das Finanzministerium verhängt eine Haushaltssperre. Auch für Büroklammern.", ch: [{ l: "Restmittel finden", r: "Im Keller liegt ein vergessener Titel. Das Haushaltsreferat jubelt.", sp: { geld: 6, presse: -2 } }, { l: "Protestbrief schreiben", r: "Der Brief wird mit Büroklammer verschickt. Aus Prinzip.", sp: { chef: 2, koal: -3 } }, { l: "Hinnehmen", r: "Das Haus heftet jetzt mit Tesafilm.", sp: { geld: -6, haus: -2 } }] },
+  { st: 1, min: 1, t: "Fraktionsklausur", txt: "Ihre Fraktion lädt zur Klausur ins Tagungshotel. Thema: „Profil schärfen“.", ch: [{ l: "Eine flammende Rede halten", r: "Die Fraktion ist entflammt. Das Hotel lüftet.", sp: { parl: 5, umf: 2, chef: -2 } }, { l: "Zuhören und Notizen machen", r: "Man findet Sie bodenständig. Und etwas leise.", sp: { parl: 3 } }, { l: "Früher abreisen (Kabinett)", r: "Ihr Namensschild bleibt stehen. Es wird fotografiert.", sp: { parl: -4, chef: 3 } }] },
+  { st: 1, min: 1, t: "Politbarometer", txt: "Neue Umfrage: Ihre Bekanntheit liegt bei 23 %. 11 % halten Sie für einen Kaffeemaschinenhersteller.", ch: [{ l: "Talkshow-Tour starten", r: "Vier Sendungen in einer Woche. Bekanntheit: 31 %. Davon 9 % genervt.", sp: { umf: 4, presse: 3, haus: -3 } }, { l: "„Umfragen interessieren mich nicht.“", r: "Ein klassischer Satz. Er interessiert die Umfragen.", sp: { umf: -1, chef: 1 } }, { l: "Mit Kaffeemaschinen posieren", r: "Ein Hersteller fragt nach einer Kooperation.", sp: { umf: 3, presse: -2 } }] },
   { st: 1, t: "Rücktrittsforderungen", txt: "Eine Zeitung fordert Ihren Rücktritt. Grund: unklar, aber laut.", ch: [{ l: "Aussitzen", r: "Nach drei Tagen interessiert es niemanden mehr.", presse: 10, an: -5 }, { l: "Pressekonferenz einberufen", r: "Die Pressekonferenz steht im Terminkalender.", task: "presse" }, { l: "Rücktritt anbieten", r: "Die Ministerin lehnt ab. Ihr Ansehen steigt, das Medienecho auch.", presse: 15, an: 5 }] },
 ]
 function showEvent(ev) {
@@ -366,10 +391,11 @@ function showEvent(ev) {
       vp = Math.max(0, vp + (c.vp || 0)); adjustAnsehen(c.an || 0)
       if (c.moral) staff.forEach(s => { s.moral = clamp(s.moral + c.moral, 0, 100) })
       if (c.info) info = clamp(info + c.info, 0, 100)
-      if (c.presse) presse = clamp(presse + c.presse, 0, 100)
+      if (c.presse) SP.add("presse", c.presse)
+      if (c.sp) SP.applyFx(c.sp)
       if (c.task) inbox.unshift(makeTask(c.task, { prio: "Aus Ereignis" }))
       if (c.block) pendingBlock = c.block
-      const parts = [c.vp && `${c.vp > 0 ? "+" : ""}${c.vp} VP`, c.an && `Ansehen ${c.an > 0 ? "+" : ""}${c.an}`, c.presse && `Medienecho ${c.presse > 0 ? "+" : ""}${c.presse}`, c.task && "neuer Termin/Vorgang"].filter(Boolean)
+      const parts = [c.vp && `${c.vp > 0 ? "+" : ""}${c.vp} VP`, c.an && `Ansehen ${c.an > 0 ? "+" : ""}${c.an}`, c.presse && `Medienecho ${c.presse > 0 ? "+" : ""}${c.presse}`, c.sp && SP.fxText(c.sp), c.task && "neuer Termin/Vorgang"].filter(Boolean)
       modal.innerHTML = H`<div class="card panel"><h2>${ev.t}</h2><p>${typeof c.r === "function" ? c.r() : c.r}</p><p class="small muted">${parts.join(" · ") || "Keine erkennbaren Folgen."}</p><button class="btn red" data-close="1">Weiter</button></div>`
       renderAll(); if (!activeId) renderIdle(); if (rankFor(vp) > before) promote(rankFor(vp)); checkOrden(); save()
     }
@@ -378,7 +404,7 @@ function showEvent(ev) {
 function randomEvent() {
   if (azubi) return
   const pick = f => showEvent(rnd(EVENTS.filter(f)))
-  if (isSt()) return pick(e => e.st && e.t !== "Rücktrittsforderungen")
+  if (isSt()) return pick(e => e.st && e.t !== "Rücktrittsforderungen" && (!e.min || isMin()))
   if (hoActive() && Math.random() < .7) return pick(e => e.ho)
   if (isLead() && Math.random() < .45) return pick(e => e.lead)
   pick(e => !e.lead && !e.ho && !e.st && !(hoActive() && e.off))
@@ -479,7 +505,7 @@ function openReport() {
 function maybeOffer() {
   if (offerOpen || azubi) return
   const rk = rankFor(vp); let kind = null
-  if (role !== "st" && rk >= 12 && done >= roleCd && Math.random() < .4) kind = "st"
+  if (!isSt() && rk >= 12 && done >= roleCd && Math.random() < .4) kind = "st"
   else if (role === "sb" && rk >= 5 && done >= roleCd && Math.random() < .3) kind = "rl"
   else if (role === "rl" && rk >= 8 && done >= roleCd && Math.random() < .25) kind = "al"
   if (!kind) return
@@ -493,17 +519,17 @@ function maybeOffer() {
 function becomeRole(kind) {
   returnStaffTasks(); if (activeId) { cleanup?.(); cleanup = null; activeId = null }
   role = kind; staff = []; info = 60; mappe = []; anfrage = null; roleCd = done + 10; stats[kind] = 1
-  if (kind === "st") { komm = false; presse = 60; presseEv = false; if (hoActive()) endHO(true); inbox = []; refill(); fanfare(); logBuch("wird zur/zum Staatssekretär/in ernannt", 0); infoModal("Ministerbüro", "Willkommen an der Spitze", "Ihr Terminkalender ist voll. Ihr Dienstwagen ist bestellt (Lieferung nach Ausschreibung). Halten Sie die Ministerin informiert und das Medienecho über 20 %.", "Fahrstuhl rufen") }
+  if (kind === "st" || kind === "min") { komm = false; presseEv = false; if (hoActive()) endHO(true); SP.onBecome(kind); inbox = []; refill(); fanfare(); if (kind === "st") logBuch("wird zur/zum Staatssekretär/in ernannt", 0) }
   else { komm = true; for (let i = 0; i < (kind === "rl" ? 3 : 4); i++) staff.push(mkStaff(kind === "al")); inbox.forEach(t => { if (!t.frist && !MINI.includes(t.mech)) t.frist = Date.now() + ri(150, 300) * 1000 }); logBuch(`übernimmt kommissarisch die ${roleName()}`, 0) }
   renderAll(); renderIdle(); checkOrden(); save()
 }
 function demote() { returnStaffTasks(); if (role === "al") { role = "rl"; staff = []; for (let i = 0; i < 3; i++) staff.push(mkStaff(false)) } else { role = "sb"; staff = [] } komm = false; anfrage = null; mappe = []; roleCd = done + 10 }
 function checkProbe() { if (probe && done >= probe) { probe = 0; stats.lebenszeit = 1; infoModal("Personalstelle", "Verbeamtung auf Lebenszeit", "Unkündbar, unauffällig, unverzichtbar.", "Feierstunde (Kaffee und Kekse)"); checkOrden() } }
-function ruhestand(einst) {
-  returnStaffTasks(); role = "sb"; komm = false; staff = []; anfrage = null; mappe = []; planDue = []; sterne++; vp = 0; ansehen = 50; stats.ruhestand = (stats.ruhestand || 0) + 1; if (einst) stats.einstweilig = 1; roleCd = done + 5
+function ruhestand(einst, why) {
+  SP.reset(); returnStaffTasks(); role = "sb"; komm = false; staff = []; anfrage = null; mappe = []; planDue = []; sterne++; vp = 0; ansehen = 50; stats.ruhestand = (stats.ruhestand || 0) + 1; if (einst) stats.einstweilig = 1; roleCd = done + 5
   cleanup?.(); cleanup = null; activeId = null; inbox = []; refill(); renderAll(); renderIdle(); checkOrden(); save(); fanfare()
-  logBuch(einst ? `wird in den einstweiligen Ruhestand versetzt und sofort reaktiviert (★${sterne})` : `geht in den Ruhestand und wird reaktiviert (★${sterne})`, 0)
-  infoModal("Versorgungsamt", einst ? "Einstweiliger Ruhestand" : "Willkommen zurück!", `${einst ? "Die neue Hausleitung setzt auf eigenes Personal. Sie werden in den einstweiligen Ruhestand versetzt. " : ""}Nach einer Abschiedsfeier mit Sekt (alkoholfrei) wurden Sie umgehend reaktiviert. Sterne: ${"★".repeat(sterne)} (+${sterne * 10} % VP).`, "Wieder an den Stempel")
+  if (!why) logBuch(einst ? `wird in den einstweiligen Ruhestand versetzt und sofort reaktiviert (★${sterne})` : `geht in den Ruhestand und wird reaktiviert (★${sterne})`, 0)
+  infoModal("Versorgungsamt", einst ? "Einstweiliger Ruhestand" : "Willkommen zurück!", `${why ? why + " " : einst ? "Die neue Hausleitung setzt auf eigenes Personal. Sie werden in den einstweiligen Ruhestand versetzt. " : ""}Nach einer Abschiedsfeier mit Sekt (alkoholfrei) wurden Sie umgehend reaktiviert. Sterne: ${"★".repeat(sterne)} (+${sterne * 10} % VP).`, "Wieder an den Stempel")
 }
 
 /* ---------- Beschaffung ---------- */
@@ -536,7 +562,7 @@ function checkLieferung() {
 const STUPS = ["Kommst du mit in die Kantine?", "Hast du mal einen Locher?", "Achtung, die Hausleitung kommt!", "Kaffee ist fertig.", "Du bist noch stumm!", "Viel Erfolg bei der Pressekonferenz!"]
 const stupsCool = new Map()
 function fromForward(x) {
-  if (!x || typeof x !== "object" || !MECH[x.mech] || ["feuer", "briefing", "presse", "auftritt", "anfrage"].includes(x.mech)) return null
+  if (!x || typeof x !== "object" || !MECH[x.mech] || (x.mech === "feuer" || SP_MECHS.includes(x.mech))) return null
   const s = (v, n) => typeof v === "string" ? clip(v, n) : "", extra = { prio: "Weitergeleitet" }
   for (const [k, n] of [["title", 160], ["az", 40], ["grund", 170], ["ref", 60]]) if (s(x[k], n)) extra[k] = s(x[k], n)
   if (Number.isInteger(x.n) && NMAX[x.mech] && x.n >= 2 && x.n <= NMAX[x.mech]) extra.n = x.n
@@ -569,7 +595,8 @@ function forward(t) {
 /* ---------- Hausleitung ---------- */
 function onWechsel(oldL) {
   const oldAn = ansehen; let kommMsg = "", einst = false
-  if (isSt()) { if (oldAn < 45) einst = true; else kommMsg = "Die neue Hausleitung hält an Ihnen fest. Vorerst." }
+  if (isMin()) kommMsg = "Die neue Amtsleitung macht Ihnen ihre Aufwartung."
+  else if (isSt()) { if (oldAn < 45) einst = true; else kommMsg = "Die neue Hausleitung hält an Ihnen fest. Vorerst." }
   else if (isLead() && komm) { if (oldAn >= 60) { komm = false; kommMsg = `Ihre ${roleName()} wird endgültig.` } else if (oldAn < 35) { demote(); kommMsg = "Die neue Leitung bringt eigenes Personal mit. Ihre kommissarische Funktion endet." } else kommMsg = "Ihre kommissarische Beauftragung wird verlängert." }
   ansehen = has("stuhl") ? 60 : 50; pgShown = false; stats.leitungen = (stats.leitungen || 0) + 1
   if (!azubi && !isSt() && !einst) inbox.unshift(makeTask("sign", { phrase: L.motto, title: "Neues Leitbild der Hausleitung zur Kenntnis nehmen", prio: "Leitungssache" }))
@@ -609,10 +636,10 @@ function openTask(id) {
     $("#zur").addEventListener("click", back); $("#self").addEventListener("click", () => { t.self = true; openTask(t.id) }); $("#unz").addEventListener("click", () => reject(t)); return
   }
   if (hoActive() && HO_BLOCK.includes(t.mech)) { ws.innerHTML = H`${taskHead(t)}<div class="hoblock"><p><b>Das geht nicht von zu Hause.</b> Das Gerät steht im Büro.</p><div class="pick" id="hb"><button class="btn ghost" data-hb="later">Auf den Bürotag verschieben</button><button class="btn ghost" data-hb="fwd">An Kolleg/in im Büro weiterleiten</button></div></div>`; $("#hb").addEventListener("click", e => { const b = e.target.closest("[data-hb]"); if (!b) return; if (b.dataset.hb === "later") { t.prio = "Bürotag"; back() } else forward(t) }); return }
-  const stTask = MINI.slice(-4).includes(t.mech)
+  const stTask = SP_MECHS.includes(t.mech)
   ws.innerHTML = H`${taskHead(t)}<div id="mech" class="${stTask ? "stbox" : ""}"></div><div class="wsfoot">${isLead() || t.azubi ? H`<button class="btn ghost" id="zur">Übersicht</button>` : ""}${t.azubi || stTask ? "" : H`<button class="btn ghost" id="fwdb">Weiterleiten</button><button class="btn ghost" id="unz">${L.buzz ? "Ins Backlog" : "Unzuständig"}</button>`}${stTask ? H`<button class="btn ghost" id="zur">Später</button>` : ""}</div>`
   $("#unz")?.addEventListener("click", () => reject(t)); $("#fwdb")?.addEventListener("click", () => forward(t)); $("#zur")?.addEventListener("click", back)
-  cleanup = MECHFN[t.mech](t, $("#mech")) || null
+  cleanup = (stTask && t.mech !== "auftritt" ? SP.play(t, $("#mech")) : MECHFN[t.mech](t, $("#mech"))) || null
   setDoing(MECH[t.mech].doing); if (innerWidth < 1050) ws.scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
@@ -645,10 +672,10 @@ const MECHFN = {
   briefing(t, el) {
     let F = []
     return choiceGame(t, el, () => { F = shuffle([...FAKTEN]).slice(0, 4).map(f => f()); return F.map(f => ({ h: "Der Fahrstuhl fährt. Die Ministerin fragt:", p: f.q, r: "„Gut, dass Sie das wissen.“", o: [{ t: f.v }, ...f.alt.map(a => ({ t: a, why: "Falsch. Die Ministerin nennt die Zahl heute Abend im Fernsehen." }))] })) },
-      { T: 7000, maxErr: 1, pre: { btn: "Fahrstuhl fährt los", sec: 14, html: () => H`<p class="hint">Sie haben 14 Sekunden für den Sprechzettel. Dann steigt die Ministerin ein, und der Zettel bleibt draußen.</p><div class="slip"><b>Sprechzettel</b><ul>${F.map(f => H`<li>${f.k}: <b>${f.v}</b></li>`)}</ul></div>` }, onOk: () => { presse = clamp(presse + 2, 0, 100) } })
+      { T: 7000, maxErr: 1, pre: { btn: "Fahrstuhl fährt los", sec: 14, html: () => H`<p class="hint">Sie haben 14 Sekunden für den Sprechzettel. Dann steigt die Ministerin ein, und der Zettel bleibt draußen.</p><div class="slip"><b>Sprechzettel</b><ul>${F.map(f => H`<li>${f.k}: <b>${f.v}</b></li>`)}</ul></div>` }, onOk: () => SP.add("presse", 2) })
   },
-  presse(t, el) { return choiceGame(t, el, () => shuffle([...PRESSE]).slice(0, 4).map(q => ({ ...q, h: "Pressekonferenz. Blitzlicht. Eine Journalistin fragt:", r: "Souverän. Niemand kann daraus eine Schlagzeile machen." })), { T: 9000, maxErr: 1, onOk: () => { presse = clamp(presse + 5, 0, 100) }, onBad: () => { presse = clamp(presse - 8, 0, 100) } }) },
-  auftritt(t, el) { return choiceGame(t, el, () => GRUSS(rnd(ANLASS)), { maxErr: 1, onOk: () => { presse = clamp(presse + 2, 0, 100) }, onBad: () => { presse = clamp(presse - 4, 0, 100) } }) },
+  presse(t, el) { return choiceGame(t, el, () => shuffle([...PRESSE]).slice(0, 4).map(q => ({ ...q, h: "Pressekonferenz. Blitzlicht. Eine Journalistin fragt:", r: "Souverän. Niemand kann daraus eine Schlagzeile machen." })), { T: 9000, maxErr: 1, onOk: () => SP.add("presse", 5), onBad: () => SP.add("presse", -8) }) },
+  auftritt(t, el) { return choiceGame(t, el, () => GRUSS(rnd(ANLASS)), { maxErr: 1, onOk: () => SP.add("presse", 2), onBad: () => SP.add("presse", -4) }) },
   anfrage(t, el) { return choiceGame(t, el, () => shuffle([...ANFRAGEN]).slice(0, 3).map(q => ({ ...q, h: "Kleine Anfrage. Gesucht: technisch korrekt, aber nichtssagend.", r: "Formal einwandfrei. Inhaltlich leer. Perfekt." })), { maxErr: 1 }) },
   stamp(t, el) {
     const step = has("stempel2") ? 2 : 1
@@ -911,8 +938,9 @@ async function complete(t) {
   adjustAnsehen((L.likes.includes(t.mech) ? 4 : 1) + (has("pflanze") ? 1 : 0) + (isSt() ? 2 : 0)); if (hoActive()) hoAct = 100
   if (isLead() && !MINI.includes(t.mech)) { mappe.push({ title: t.title, onTime: !t.frist || Date.now() <= t.frist }); adjustAnsehen(-2) }
   inbox = inbox.filter(x => x.id !== t.id)
+  if (isSt()) SP.done(t)
   if (!t.follow && !MINI.includes(t.mech) && Math.random() < (L.follow ?? .4)) { const m = rnd(MECHS); inbox.unshift(makeTask(m, { follow: true, prio: "Nachgang", title: `Nachgang zu Az. ${t.az}: Erledigung ${MECH[m].follow}` })); toast(`+${gain} VP. Ein Nachgang wurde angelegt.`) }
-  else toast(`+${gain} VP. ${isSt() ? rnd(["Die Ministerin ist zufrieden.", "Das Ministerbüro notiert es wohlwollend.", "Der Termin ist abgehakt. Der nächste wartet."]) : rnd(["Erledigt und abgeheftet.", "Wird nun 30 Jahre aufbewahrt."])}`)
+  else toast(`+${gain} VP. ${isMin() ? rnd(["Das Kanzleramt nimmt es zur Kenntnis.", "Ein weiterer Termin, souverän absolviert.", "Ihr Büro hakt den Termin ab. Der nächste wartet."]) : isSt() ? rnd(["Die Ministerin ist zufrieden.", "Das Ministerbüro notiert es wohlwollend.", "Der Termin ist abgehakt. Der nächste wartet."]) : rnd(["Erledigt und abgeheftet.", "Wird nun 30 Jahre aufbewahrt."])}`)
   refill(); activeId = null; checkZiele(); checkLieferung(); checkProbe()
   renderAll(); renderIdle(); blip(660, .08)
   if (rankFor(vp) > before) promote(rankFor(vp))
@@ -930,7 +958,7 @@ function reject(t) {
 }
 async function save() {
   if (!me) return
-  try { await scores.mine().set({ vp, done, behoerde, rang: rangLabel(), ansehen: Math.round(ansehen), stats, inv, ziele, zielLeit, lseen: lIdx >= 0 ? lIdx : savedLseen, role, komm, sterne, roleCd, planDue, ho: hoActive() ? { until: ho.until } : null, hoCd, probe, presse: Math.round(presse), azubi: azubi ? { ...azubi } : null,
+  try { await scores.mine().set({ vp, done, behoerde, rang: rangLabel(), ansehen: Math.round(ansehen), stats, inv, ziele, zielLeit, lseen: lIdx >= 0 ? lIdx : savedLseen, role, komm, sterne, roleCd, planDue, ho: hoActive() ? { until: ho.until } : null, hoCd, probe, spitze: isSt() ? SP.dump() : null, azubi: azubi ? { ...azubi } : null,
     staff: staff.map(s => ({ id: s.id, base: s.base, name: s.name, tempo: s.tempo, likes: s.likes, hates: s.hates, moral: Math.round(s.moral), cap: s.cap, rl: s.rl, spr: s.spr })) }) }
   catch (e) { console.warn(e.hint) }
 }
@@ -960,10 +988,10 @@ function tick() {
   if (azubi) { const ez = $("#exz"); if (ez && azubi.exam) ez.textContent = mmss(azubi.exam.start + azubi.exam.limit - now); return }
   if (now - lastArrival > (isLead() ? 45000 : 60000 + (isSt() ? 0 : 15000))) { lastArrival = now; if (inbox.length < (isSt() ? 6 : isLead() ? 10 : 9)) { inbox.push(makeTask()); renderInbox(); if (!modalOpen) toast(isSt() ? "Neuer Termin im Kalender." : "Neuer Eingang.") } }
   if (isSt()) {
-    presse = Math.max(0, presse - (has("dienstwagen") ? .025 : .05))
+    SP.tick()
     if (tickN % 10 === 0) renderStatus()
-    if (presse < 20 && !presseEv) { presseEv = true; showEvent(EVENTS.find(e => e.t === "Rücktrittsforderungen")) }
-    if (presse > 40) presseEv = false
+    if (SP.k.presse < 20 && !presseEv) { presseEv = true; showEvent(EVENTS.find(e => e.t === "Rücktrittsforderungen")) }
+    if (SP.k.presse > 40) presseEv = false
   }
   if (ho && !hoActive() && ho.until <= now) endHO(false)
   if (hoActive()) { hoAct = Math.max(0, hoAct - 1.2); updHoStat(); if (hoAct < 5 && now > hoPenaltyAt) { hoPenaltyAt = now + 20000; adjustAnsehen(-2); toast("Status rot. „Sind Sie noch da?“") } }
@@ -996,8 +1024,8 @@ async function start() {
       if (d.inv && typeof d.inv === "object") for (const s of SHOP) { const x = d.inv[s.id]; if (x && (x.s === "b" || x.s === "d")) inv[s.id] = { s: x.s, due: Number(x.due) || 0, ...(typeof x.v === "string" ? { v: clip(x.v, 120) } : {}) } }
       if (Array.isArray(d.ziele)) ziele = d.ziele.filter(z => z && MECH[z.m]).slice(0, 3).map(z => ({ m: z.m, n: Number(z.n) || 2, b: Number(z.b) || 0, done: !!z.done }))
       zielLeit = typeof d.zielLeit === "number" ? d.zielLeit : null
-      role = ["sb", "rl", "al", "st"].includes(d.role) ? d.role : "sb"; komm = !!d.komm; sterne = Number.isInteger(d.sterne) ? clamp(d.sterne, 0, 99) : 0
-      roleCd = Number(d.roleCd) || 0; planDue = Array.isArray(d.planDue) ? d.planDue.filter(x => typeof x === "number").slice(0, 8) : []; hoCd = Number(d.hoCd) || 0; probe = Number(d.probe) || 0; presse = typeof d.presse === "number" ? clamp(d.presse, 0, 100) : 60
+      role = ["sb", "rl", "al", "st", "min"].includes(d.role) ? d.role : "sb"; komm = !!d.komm; sterne = Number.isInteger(d.sterne) ? clamp(d.sterne, 0, 99) : 0
+      roleCd = Number(d.roleCd) || 0; planDue = Array.isArray(d.planDue) ? d.planDue.filter(x => typeof x === "number").slice(0, 8) : []; hoCd = Number(d.hoCd) || 0; probe = Number(d.probe) || 0; SP.load(d.spitze); if (!d.spitze && typeof d.presse === "number") SP.add("presse", clamp(d.presse, 0, 100) - SP.k.presse); if (isSt()) SP.ensure()
       if (d.ho && typeof d.ho.until === "number" && d.ho.until > Date.now()) { ho = { until: Math.min(d.ho.until, Date.now() + 8 * 60000) }; document.body.classList.add("ho") }
       if (Array.isArray(d.staff)) staff = d.staff.filter(s => s && typeof s.name === "string").slice(0, 8).map(s => ({ id: clip(s.id, 30) || `s${++staffSeq}`, base: clip(s.base || s.name, 40), name: clip(s.name, 60), tempo: clamp(Number(s.tempo) || 1, .5, 1.6), likes: Array.isArray(s.likes) ? s.likes.filter(m => MECH[m]).slice(0, 2) : [], hates: MECH[s.hates] ? s.hates : "fax", moral: clamp(Number(s.moral) || 60, 0, 100), cap: s.cap === 2 ? 2 : 1, rl: !!s.rl, tasks: [], krank: 0, frage: null, lobCd: 0, spr: Number(s.spr) || 0 }))
       if (isLead() && !staff.length) for (let i = 0; i < (role === "rl" ? 3 : 4); i++) staff.push(mkStaff(role === "al"))
@@ -1014,9 +1042,9 @@ async function start() {
   if (!behoerde) { behoerde = await pickBehoerde(true); await save() }
   if (azubi) ensureAzubiInbox(); else if (fresh) startAusbildung(); else refill()
   renderAll(); renderIdle(); startWatches(); startHaus(); startKollegium(); updateLeft()
-  setDoing(azubi ? "ist in der Ausbildung" : isSt() ? "residiert im 7. OG" : "tritt den Dienst an")
+  setDoing(azubi ? "ist in der Ausbildung" : isMin() ? "regiert (mit)" : isSt() ? "residiert im 7. OG" : "tritt den Dienst an")
   setInterval(() => { renderLeitung(); maybeWechsel() }, 10000); setInterval(tick, 1000)
   if (!azubi && rankFor(vp) >= 12 && !isSt()) setTimeout(maybeOffer, 3000)
-  try { if (!fresh && localStorage.getItem("abm-addon") !== "v9") { localStorage.setItem("abm-addon", "v9"); setTimeout(() => toast("Neu in v9: Ab B11 wartet die Spitze des Hauses mit Ministerin, Presse und Parlament."), 1500) } } catch {}
+  try { if (!fresh && localStorage.getItem("abm-addon") !== "v10") { localStorage.setItem("abm-addon", "v10"); setTimeout(() => toast("Neu in v10: An der Spitze warten Gesetze in zehn Stufen, Krisen, Affären, Personal und ein eigenes Ministerium."), 1500) } } catch {}
 }
 start()
